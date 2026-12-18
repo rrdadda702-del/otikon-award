@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { generateToken, hashPassword, hashToken } from '@/lib/crypto';
 import { checkRateLimit, getClientIdentifier } from '@/lib/rate-limit';
+import { getSiteUrl } from '@/lib/utils';
 import { verifyCsrfOrigin } from '@/lib/csrf';
 import { sendTransactionalEmail } from '@/lib/email';
 import { logError, logInfo } from '@/lib/logger';
@@ -121,7 +122,7 @@ export async function POST(request: NextRequest) {
       return created;
     });
 
-    const siteUrl = process.env.SITE_URL || 'http://localhost:3000';
+    const siteUrl = getSiteUrl();
     const verifyUrl = `${siteUrl}/verify-email?token=${rawToken}`;
 
     await sendTransactionalEmail({

@@ -1,7 +1,31 @@
 import Redis from 'ioredis';
+import { Ratelimit } from '@upstash/ratelimit';
+import { getUpstashRedis } from '@/lib/redis';
 
 type Bucket = { count: number; resetAt: number };
 const memoryStore = new Map<string, Bucket>();
+const ephemeralCache = new Map();
+const upstashLimiters = new Map<string, Ratelimit>();
+
+function getUpstashLimiter(limit: number, windowMs: number): Ratelimit | null {
+  const upstash = getUpstashRedis();
+  if (!upstash) return null;
+
+  const cacheKey = `${limit}:${windowMs}`;
+  let limiter = upstashLimiters.get(cacheKey);
+  if (!limiter) {
+    const windowSeconds = Math.max(1, Math.ceil(windowMs / 1000));
+    limiter = new Ratelimit({
+      redis: upstash,
+      limiter: Ratelimit.slidingWindow(limit, `${windowSeconds} s`),
+      prefix: 'otikon:rl',
+      ephemeralCache,
+      timeout: 2000,
+    });
+    upstashLimiters.set(cacheKey, limiter);
+  }
+  return limiter;
+}
 
 let redisClient: Redis | null = null;
 function getRedis(): Redis | null {
@@ -32,6 +56,21 @@ export async function checkRateLimit(
   windowMs: number
 ): Promise<RateLimitResult> {
   const now = Date.now();
+  const upstashLimiter = getUpstashLimiter(limit, windowMs);
+
+  if (upstashLimiter) {
+    try {
+      const res = await upstashLimiter.limit(key);
+      return {
+        allowed: res.success,
+        remaining: Math.max(0, res.remaining),
+        resetAt: res.reset,
+      };
+    } catch {
+      // Fall back to standard Redis or in-memory limiter if Upstash is temporarily unavailable
+    }
+  }
+
   const redis = getRedis();
 
   if (redis) {

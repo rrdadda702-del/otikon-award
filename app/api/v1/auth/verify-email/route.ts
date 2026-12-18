@@ -5,6 +5,7 @@ import { generateToken, hashToken } from '@/lib/crypto';
 import { checkRateLimit, getClientIdentifier } from '@/lib/rate-limit';
 import { sendTransactionalEmail } from '@/lib/email';
 import { logError, logInfo } from '@/lib/logger';
+import { getSiteUrl } from '@/lib/utils';
 
 export const runtime = 'nodejs';
 
@@ -43,7 +44,7 @@ export async function POST(request: NextRequest) {
             expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
           },
         });
-        const siteUrl = process.env.SITE_URL || 'http://localhost:3000';
+        const siteUrl = getSiteUrl();
         const verifyUrl = `${siteUrl}/verify-email?token=${rawToken}`;
         await sendTransactionalEmail({
           to: user.email,

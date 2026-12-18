@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { getSiteUrl } from '@/lib/utils';
 
 export function verifyCsrfOrigin(request: NextRequest): NextResponse | null {
   const method = request.method.toUpperCase();
@@ -9,12 +10,20 @@ export function verifyCsrfOrigin(request: NextRequest): NextResponse | null {
   const origin = request.headers.get('origin');
   const host = request.headers.get('host');
   const forwardedHost = request.headers.get('x-forwarded-host');
-  const siteUrl = process.env.SITE_URL || process.env.NEXTAUTH_URL || 'http://localhost:3000';
+  const siteUrl = getSiteUrl();
 
   if (origin) {
     try {
       const originHost = new URL(origin).host;
-      const expectedHosts = new Set<string>([new URL(siteUrl).host]);
+      const expectedHosts = new Set<string>([
+        new URL(siteUrl).host,
+        'otikon-award.vercel.app',
+        'otikon.vercel.app',
+      ]);
+      if (process.env.VERCEL_URL) expectedHosts.add(process.env.VERCEL_URL);
+      if (process.env.VERCEL_PROJECT_PRODUCTION_URL) {
+        expectedHosts.add(process.env.VERCEL_PROJECT_PRODUCTION_URL);
+      }
       if (host) expectedHosts.add(host);
       if (forwardedHost) {
         for (const h of forwardedHost.split(',')) {

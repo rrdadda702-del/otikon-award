@@ -287,8 +287,9 @@ export async function runAniListImport(params: {
 
     for (const item of media) {
       try {
-        const res = await prisma.$transaction((tx) =>
-          persistSingleAniListRecord(item, job.id, tx)
+        const res = await prisma.$transaction(
+          (tx) => persistSingleAniListRecord(item, job.id, tx),
+          { maxWait: 10000, timeout: 25000 }
         );
         if (res.outcome === 'created') createdCount++;
         else updatedCount++;

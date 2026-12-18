@@ -5,6 +5,20 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
+export function getSiteUrl(): string {
+  const configured = process.env.SITE_URL || process.env.NEXTAUTH_URL;
+  if (configured) return configured.replace(/\/+$/, '');
+  if (process.env.VERCEL_PROJECT_PRODUCTION_URL) {
+    return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
+  }
+  if (process.env.VERCEL_URL) {
+    return `https://${process.env.VERCEL_URL}`;
+  }
+  return process.env.NODE_ENV === 'production'
+    ? 'https://otikon-award.vercel.app'
+    : 'http://localhost:3000';
+}
+
 export function cleanDescription(raw?: string | null): string {
   if (!raw) return '';
   return raw

@@ -6,6 +6,7 @@ import { checkRateLimit, getClientIdentifier } from '@/lib/rate-limit';
 import { verifyCsrfOrigin } from '@/lib/csrf';
 import { sendTransactionalEmail } from '@/lib/email';
 import { logError } from '@/lib/logger';
+import { getSiteUrl } from '@/lib/utils';
 
 export const runtime = 'nodejs';
 
@@ -47,7 +48,7 @@ export async function POST(request: NextRequest) {
         },
       });
 
-      const siteUrl = process.env.SITE_URL || 'http://localhost:3000';
+      const siteUrl = getSiteUrl();
       const resetUrl = `${siteUrl}/reset-password?token=${rawToken}`;
 
       await sendTransactionalEmail({

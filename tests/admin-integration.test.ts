@@ -146,20 +146,22 @@ describe('OTIKON Admin System PostgreSQL Integration', () => {
     testJobId = job.id;
 
     // Update VERIFIED anime with incomplete null English title -> must preserve VERIFIED English title
-    await prisma.$transaction((tx) =>
-      persistSingleAniListRecord(
-        {
-          id: aniIdA,
-          idMal: uniqueMal,
-          title: { english: null, romaji: 'Overwritten Romaji Should Not Apply', native: null },
-          description: null,
-          format: 'OVA',
-          genres: ['Action'],
-          coverImage: {},
-        },
-        job.id,
-        tx
-      )
+    await prisma.$transaction(
+      (tx) =>
+        persistSingleAniListRecord(
+          {
+            id: aniIdA,
+            idMal: uniqueMal,
+            title: { english: null, romaji: 'Overwritten Romaji Should Not Apply', native: null },
+            description: null,
+            format: 'OVA',
+            genres: ['Action'],
+            coverImage: {},
+          },
+          job.id,
+          tx
+        ),
+      { maxWait: 10000, timeout: 25000 }
     );
 
     const preserved = await prisma.anime.findUnique({ where: { id: testAnimeAId! } });
@@ -168,18 +170,20 @@ describe('OTIKON Admin System PostgreSQL Integration', () => {
 
     // Create second anime claiming same MAL ID -> must flag conflict and leave malId null
     const aniIdB = aniIdA + 1;
-    const second = await prisma.$transaction((tx) =>
-      persistSingleAniListRecord(
-        {
-          id: aniIdB,
-          idMal: uniqueMal,
-          title: { english: `${tag} Second`, romaji: `${tag} Second`, native: null },
-          genres: ['Drama'],
-          coverImage: { large: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/second.jpg' },
-        },
-        job.id,
-        tx
-      )
+    const second = await prisma.$transaction(
+      (tx) =>
+        persistSingleAniListRecord(
+          {
+            id: aniIdB,
+            idMal: uniqueMal,
+            title: { english: `${tag} Second`, romaji: `${tag} Second`, native: null },
+            genres: ['Drama'],
+            coverImage: { large: 'https://s4.anilist.co/file/anilistcdn/media/anime/cover/large/second.jpg' },
+          },
+          job.id,
+          tx
+        ),
+      { maxWait: 10000, timeout: 25000 }
     );
     testAnimeBId = second.animeId;
     expect(second.malConflict).not.toBeNull();
