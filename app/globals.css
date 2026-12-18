@@ -1,0 +1,54 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500;1,600&display=swap');
+@import "tailwindcss";
+
+:root {
+  --bg: #09090d;
+  --panel: #111116;
+  --panel-2: #16151c;
+  --line: #28262b;
+  --gold: #d8b76a;
+  --gold-bright: #efd28c;
+  --text: #f4f0e8;
+  --muted: #a19da0;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'DM Sans', system-ui, sans-serif;
+  min-height: 100vh;
+}
+
+.font-display {
+  font-family: 'Playfair Display', Georgia, serif;
+}
+
+@keyframes fadeSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-up {
+  animation: fadeSlideUp 0.4s ease-out both;
+}
+
+.gold-gradient-text {
+  background: linear-gradient(120deg, #f4e2b4 0%, #d8b76a 55%, #b38c3e 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}

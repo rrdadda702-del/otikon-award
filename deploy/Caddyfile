@@ -1,0 +1,14 @@
+# Caddy Reverse Proxy for OTIKON AWARD 2026 (https://otikon2026.duckdns.org)
+# Automatically obtains and renews free Let's Encrypt TLS certificates.
+
+otikon2026.duckdns.org {
+	encode zstd gzip
+
+	# Forward all traffic to Next.js production server running on port 3000
+	reverse_proxy 127.0.0.1:3000 {
+		header_up Host {host}
+		header_up X-Real-IP {remote_host}
+		header_up X-Forwarded-Host {host}
+		header_up X-Forwarded-Proto {scheme}
+	}
+}

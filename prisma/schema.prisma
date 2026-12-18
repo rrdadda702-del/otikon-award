@@ -1,0 +1,843 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  USER
+  ADMIN
+  SUPER_ADMIN
+}
+
+enum EligibilityStatus {
+  ELIGIBLE
+  PROVISIONAL
+  INELIGIBLE
+  DELAYED
+  NEEDS_REVIEW
+}
+
+enum SuggestionStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum NomineeType {
+  ANIME
+  CHARACTER
+  PERSON
+  MUSIC
+  STUDIO
+}
+
+enum TokenPurpose {
+  EMAIL_VERIFICATION
+  PASSWORD_RESET
+}
+
+enum TrackType {
+  OPENING
+  ENDING
+  INSERT
+  BGM
+  OST
+  CHARACTER_SONG
+}
+
+enum DeviceCategory {
+  DESKTOP
+  MOBILE
+  TABLET
+  BOT
+  UNKNOWN
+}
+
+model User {
+  id                  String                 @id @default(uuid()) @db.Uuid
+  username            String                 @unique
+  email               String                 @unique
+  passwordHash        String
+  emailVerifiedAt     DateTime?
+  role                UserRole               @default(USER)
+  suspendedAt         DateTime?
+  suspensionReason    String?
+  deletedAt           DateTime?
+  failedLoginAttempts Int                    @default(0)
+  lockedUntil         DateTime?
+  termsAcceptedAt     DateTime?
+  createdAt           DateTime               @default(now())
+  updatedAt           DateTime               @updatedAt
+  profile             UserProfile?
+  sessions            UserSession[]
+  tokens              VerificationToken[]
+  votes               Vote[]
+  voteAuditLogs       VoteAuditLog[]
+  suggestions         NominationSuggestion[]
+  notifications       Notification[]
+  eligibilityReviews  AnimeEligibility[]     @relation("EligibilityReviewer")
+  eligibilityHistory  EligibilityHistory[]   @relation("EligibilityHistoryReviewer")
+  backupsCreated      DatabaseBackup[]       @relation("BackupCreator")
+
+  @@index([createdAt])
+  @@map("users")
+}
+
+model UserProfile {
+  id                String  @id @default(uuid()) @db.Uuid
+  userId            String  @unique @db.Uuid
+  displayName       String?
+  avatarUrl         String?
+  bio               String? @db.Text
+  showVotingHistory Boolean @default(false)
+  showSuggestions   Boolean @default(true)
+  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_profiles")
+}
+
+model UserSession {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @db.Uuid
+  tokenHash  String    @unique
+  userAgent  String?
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  lastSeenAt DateTime  @default(now())
+  createdAt  DateTime  @default(now())
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@map("user_sessions")
+}
+
+model VerificationToken {
+  id        String       @id @default(uuid()) @db.Uuid
+  userId    String       @db.Uuid
+  purpose   TokenPurpose
+  tokenHash String       @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime     @default(now())
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose])
+  @@map("verification_tokens")
+}
+
+model Anime {
+  id                 String                  @id @default(uuid()) @db.Uuid
+  aniListId          Int?                    @unique
+  malId              Int?                    @unique
+  titleEnglish       String?
+  titleRomaji        String
+  titleJapanese      String?
+  synopsis           String?                 @db.Text
+  format             String?
+  status             String?
+  releaseYear        Int?
+  releaseSeason      String?
+  startDate          DateTime?
+  endDate            DateTime?
+  announcedEpisodes  Int?
+  confirmedEpisodes  Int?
+  duration           Int?
+  demographics       String?
+  ageClassification  String?
+  sourceMaterial     String?
+  originalCreator    String?
+  officialWebsite    String?
+  trailerUrl         String?
+  coverImageUrl      String?
+  bannerImageUrl     String?
+  averageScore       Int?
+  popularity         Int?
+  isRecap            Boolean                 @default(false)
+  dataSource         String                  @default("AniList")
+  verificationStatus String                  @default("UNVERIFIED")
+  sourceData         Json?
+  createdAt          DateTime                @default(now())
+  updatedAt          DateTime                @updatedAt
+  alternativeTitles  AnimeAlternativeTitle[]
+  genres             AnimeGenre[]
+  seasons            AnimeSeason[]
+  relationsFrom      AnimeRelation[]         @relation("AnimeRelationFrom")
+  relationsTo        AnimeRelation[]         @relation("AnimeRelationTo")
+  eligibility        AnimeEligibility?
+  eligibilityHistory EligibilityHistory[]
+  characters         AnimeCharacter[]
+  voiceActorCredits  CharacterVoiceActor[]
+  studioCredits      AnimeStudio[]
+  staffCredits       AnimeStaff[]
+  episodes           Episode[]
+  musicTracks        MusicTrack[]
+  nominations        Nomination[]
+  suggestions        NominationSuggestion[]
+  sourceRecords      SourceRecord[]
+
+  @@index([releaseYear, releaseSeason])
+  @@index([format])
+  @@index([popularity])
+  @@index([titleRomaji])
+  @@map("anime")
+}
+
+model AnimeAlternativeTitle {
+  id       String  @id @default(uuid()) @db.Uuid
+  animeId  String  @db.Uuid
+  title    String
+  language String?
+  anime    Anime   @relation(fields: [animeId], references: [id], onDelete: Cascade)
+
+  @@unique([animeId, title])
+  @@index([title])
+  @@map("anime_alternative_titles")
+}
+
+model AnimeGenre {
+  id      String @id @default(uuid()) @db.Uuid
+  animeId String @db.Uuid
+  name    String
+  kind    String @default("GENRE")
+  anime   Anime  @relation(fields: [animeId], references: [id], onDelete: Cascade)
+
+  @@unique([animeId, name, kind])
+  @@index([name])
+  @@map("anime_genres")
+}
+
+model AnimeSeason {
+  id         String  @id @default(uuid()) @db.Uuid
+  animeId    String  @db.Uuid
+  year       Int
+  season     String
+  courNumber Int     @default(1)
+  notes      String?
+  anime      Anime   @relation(fields: [animeId], references: [id], onDelete: Cascade)
+
+  @@unique([animeId, year, season, courNumber])
+  @@index([year, season])
+  @@map("anime_seasons")
+}
+
+model AnimeRelation {
+  id               String  @id @default(uuid()) @db.Uuid
+  animeId          String  @db.Uuid
+  relatedAnimeId   String? @db.Uuid
+  relatedAniListId Int?
+  relationType     String
+  relatedTitle     String?
+  relatedFormat    String?
+  relatedCoverUrl  String?
+  anime            Anime   @relation("AnimeRelationFrom", fields: [animeId], references: [id], onDelete: Cascade)
+  relatedAnime     Anime?  @relation("AnimeRelationTo", fields: [relatedAnimeId], references: [id], onDelete: SetNull)
+
+  @@unique([animeId, relationType, relatedAniListId])
+  @@index([animeId])
+  @@map("anime_relations")
+}
+
+model AnimeEligibility {
+  id              String            @id @default(uuid()) @db.Uuid
+  animeId         String            @unique @db.Uuid
+  status          EligibilityStatus @default(NEEDS_REVIEW)
+  reason          String?
+  has2026Premiere Boolean           @default(false)
+  has2026Episodes Boolean           @default(false)
+  isRecap         Boolean           @default(false)
+  reviewedBy      String?           @db.Uuid
+  reviewedAt      DateTime?
+  anime           Anime             @relation(fields: [animeId], references: [id], onDelete: Cascade)
+  reviewer        User?             @relation("EligibilityReviewer", fields: [reviewedBy], references: [id], onDelete: SetNull)
+
+  @@index([status])
+  @@map("anime_eligibility")
+}
+
+model EligibilityHistory {
+  id              String             @id @default(uuid()) @db.Uuid
+  animeId         String             @db.Uuid
+  previousStatus  EligibilityStatus?
+  newStatus       EligibilityStatus
+  reason          String?            @db.Text
+  has2026Premiere Boolean            @default(false)
+  has2026Episodes Boolean            @default(false)
+  isRecap         Boolean            @default(false)
+  reviewedBy      String?            @db.Uuid
+  createdAt       DateTime           @default(now())
+  anime           Anime              @relation(fields: [animeId], references: [id], onDelete: Cascade)
+  reviewer        User?              @relation("EligibilityHistoryReviewer", fields: [reviewedBy], references: [id], onDelete: SetNull)
+
+  @@index([animeId, createdAt])
+  @@index([createdAt])
+  @@map("eligibility_history")
+}
+
+model Character {
+  id                   String                 @id @default(uuid()) @db.Uuid
+  aniListId            Int?                   @unique
+  malId                Int?                   @unique
+  name                 String
+  nameJapanese         String?
+  alternativeNames     String[]               @default([])
+  imageUrl             String?
+  personality          String?                @db.Text
+  background           String?                @db.Text
+  storyImportance      String?                @db.Text
+  characterDevelopment String?                @db.Text
+  abilities            String?                @db.Text
+  affiliations         String?                @db.Text
+  relationships        String?                @db.Text
+  firstAppearance      String?
+  spoilerNotes         String?                @db.Text
+  category             String                 @default("MAJOR_SUPPORTING")
+  awardEligibility     Boolean                @default(true)
+  popularity           Int?
+  dataSource           String                 @default("AniList")
+  verificationStatus   String                 @default("UNVERIFIED")
+  createdAt            DateTime               @default(now())
+  updatedAt            DateTime               @updatedAt
+  anime                AnimeCharacter[]
+  voiceActors          CharacterVoiceActor[]
+  nominations          Nomination[]
+  suggestions          NominationSuggestion[]
+
+  @@index([name])
+  @@index([popularity])
+  @@map("characters")
+}
+
+model AnimeCharacter {
+  animeId           String    @db.Uuid
+  characterId       String    @db.Uuid
+  role              String?
+  characterCategory String?
+  protagonistRole   String?
+  isSpoiler         Boolean   @default(false)
+  anime             Anime     @relation(fields: [animeId], references: [id], onDelete: Cascade)
+  character         Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+
+  @@id([animeId, characterId])
+  @@map("anime_characters")
+}
+
+model VoiceActor {
+  id                 String                 @id @default(uuid()) @db.Uuid
+  aniListId          Int?                   @unique
+  malId              Int?                   @unique
+  name               String
+  nameJapanese       String?
+  language           String                 @default("JAPANESE")
+  imageUrl           String?
+  biography          String?                @db.Text
+  dataSource         String                 @default("AniList")
+  verificationStatus String                 @default("UNVERIFIED")
+  createdAt          DateTime               @default(now())
+  updatedAt          DateTime               @updatedAt
+  credits            CharacterVoiceActor[]
+  nominations        Nomination[]
+  suggestions        NominationSuggestion[]
+
+  @@index([name])
+  @@index([language])
+  @@map("voice_actors")
+}
+
+model CharacterVoiceActor {
+  id           String     @id @default(uuid()) @db.Uuid
+  characterId  String     @db.Uuid
+  voiceActorId String     @db.Uuid
+  animeId      String?    @db.Uuid
+  language     String     @default("JAPANESE")
+  character    Character  @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  voiceActor   VoiceActor @relation(fields: [voiceActorId], references: [id], onDelete: Cascade)
+  anime        Anime?     @relation(fields: [animeId], references: [id], onDelete: SetNull)
+
+  @@unique([characterId, voiceActorId, animeId, language])
+  @@index([voiceActorId])
+  @@index([animeId])
+  @@map("character_voice_actors")
+}
+
+model Studio {
+  id                 String                 @id @default(uuid()) @db.Uuid
+  aniListId          Int?                   @unique
+  name               String                 @unique
+  nameJapanese       String?
+  isAnimationStudio  Boolean                @default(true)
+  website            String?
+  imageUrl           String?
+  description        String?                @db.Text
+  verificationStatus String                 @default("UNVERIFIED")
+  createdAt          DateTime               @default(now())
+  updatedAt          DateTime               @updatedAt
+  anime              AnimeStudio[]
+  nominations        Nomination[]
+  suggestions        NominationSuggestion[]
+
+  @@index([name])
+  @@map("studios")
+}
+
+model AnimeStudio {
+  animeId  String @db.Uuid
+  studioId String @db.Uuid
+  role     String @default("ANIMATION_STUDIO")
+  anime    Anime  @relation(fields: [animeId], references: [id], onDelete: Cascade)
+  studio   Studio @relation(fields: [studioId], references: [id], onDelete: Cascade)
+
+  @@id([animeId, studioId])
+  @@map("anime_studios")
+}
+
+model Staff {
+  id                 String                 @id @default(uuid()) @db.Uuid
+  aniListId          Int?                   @unique
+  malId              Int?                   @unique
+  name               String
+  nameJapanese       String?
+  imageUrl           String?
+  biography          String?                @db.Text
+  primaryRole        String?
+  verificationStatus String                 @default("UNVERIFIED")
+  createdAt          DateTime               @default(now())
+  updatedAt          DateTime               @updatedAt
+  credits            AnimeStaff[]
+  nominations        Nomination[]
+  suggestions        NominationSuggestion[]
+
+  @@index([name])
+  @@map("staff")
+}
+
+model AnimeStaff {
+  id           String  @id @default(uuid()) @db.Uuid
+  animeId      String  @db.Uuid
+  staffId      String  @db.Uuid
+  role         String
+  roleDetail   String?
+  episodeRange String?
+  anime        Anime   @relation(fields: [animeId], references: [id], onDelete: Cascade)
+  staff        Staff   @relation(fields: [staffId], references: [id], onDelete: Cascade)
+
+  @@unique([animeId, staffId, role])
+  @@index([staffId])
+  @@map("anime_staff")
+}
+
+model Episode {
+  id            String    @id @default(uuid()) @db.Uuid
+  animeId       String    @db.Uuid
+  episodeNumber Int
+  title         String?
+  airDate       DateTime?
+  duration      Int?
+  synopsis      String?   @db.Text
+  is2026Eligible Boolean      @default(false)
+  thumbnailUrl   String?
+  anime          Anime        @relation(fields: [animeId], references: [id], onDelete: Cascade)
+  nominations    Nomination[]
+
+  @@unique([animeId, episodeNumber])
+  @@index([airDate])
+  @@map("episodes")
+}
+
+model MusicTrack {
+  id                 String                 @id @default(uuid()) @db.Uuid
+  animeId            String?                @db.Uuid
+  title              String
+  titleJapanese      String?
+  artist             String?
+  vocalist           String?
+  composer           String?
+  lyricist           String?
+  arranger           String?
+  musicLabel         String?
+  releaseDate        DateTime?
+  trackType          TrackType
+  trackNumber        Int?
+  sequenceNumber     Int?
+  coverImageUrl      String?
+  officialVideoUrl   String?
+  officialStreamUrl  String?
+  copyrightOwner     String?
+  sourceUrl          String?
+  verificationStatus String                 @default("UNVERIFIED")
+  createdAt          DateTime               @default(now())
+  updatedAt          DateTime               @updatedAt
+  anime              Anime?                 @relation(fields: [animeId], references: [id], onDelete: SetNull)
+  episodeRanges      MusicEpisodeRange[]
+  nominations        Nomination[]
+  suggestions        NominationSuggestion[]
+
+  @@index([animeId, trackType])
+  @@index([title])
+  @@map("music_tracks")
+}
+
+model MusicEpisodeRange {
+  id           String     @id @default(uuid()) @db.Uuid
+  musicTrackId String     @db.Uuid
+  episodeStart Int
+  episodeEnd   Int?
+  note         String?
+  musicTrack   MusicTrack @relation(fields: [musicTrackId], references: [id], onDelete: Cascade)
+
+  @@map("music_episode_ranges")
+}
+
+model AwardEdition {
+  id                       String            @id @default(uuid()) @db.Uuid
+  year                     Int               @unique
+  name                     String            @default("OTIKON AWARD 2026")
+  eligibilityStart         DateTime
+  eligibilityEnd           DateTime
+  votingOpensAt            DateTime?
+  votingClosesAt           DateTime
+  votingManuallyClosed     Boolean           @default(false)
+  resultsPublishedAt       DateTime?
+  resultsPublishedBy       String?           @db.Uuid
+  createdAt                DateTime          @default(now())
+  updatedAt                DateTime          @updatedAt
+  categories               AwardCategory[]
+  resultsSnapshots         ResultsSnapshot[]
+
+  @@map("award_editions")
+}
+
+model AwardCategory {
+  id                      String                 @id @default(uuid()) @db.Uuid
+  editionId               String                 @db.Uuid
+  slug                    String
+  name                    String
+  groupName               String
+  description             String?
+  eligibilityRequirements String?                @db.Text
+  nomineeType             NomineeType
+  sortOrder   Int                    @default(0)
+  active      Boolean                @default(true)
+  edition     AwardEdition           @relation(fields: [editionId], references: [id], onDelete: Cascade)
+  nominations Nomination[]
+  suggestions NominationSuggestion[]
+  votes       Vote[]
+  snapshots   ResultsSnapshot[]
+
+  @@unique([editionId, slug])
+  @@unique([editionId, name])
+  @@index([groupName, sortOrder])
+  @@map("award_categories")
+}
+
+model Nomination {
+  id                 String            @id @default(uuid()) @db.Uuid
+  categoryId         String            @db.Uuid
+  animeId            String?           @db.Uuid
+  characterId        String?           @db.Uuid
+  voiceActorId       String?           @db.Uuid
+  musicTrackId       String?           @db.Uuid
+  studioId           String?           @db.Uuid
+  staffId            String?           @db.Uuid
+  episodeId          String?           @db.Uuid
+  nomineeLabel       String
+  nomineeSubtitle    String?
+  imageUrl           String?
+  description        String?           @db.Text
+  reason             String?           @db.Text
+  sourceName         String?
+  sourceUrl          String?
+  verificationStatus String            @default("UNVERIFIED")
+  metadata           Json?
+  sourceSuggestionId String?           @db.Uuid
+  approvedBy         String?           @db.Uuid
+  approvedAt         DateTime          @default(now())
+  removedAt          DateTime?
+  removedReason      String?
+  category           AwardCategory     @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  anime              Anime?            @relation(fields: [animeId], references: [id], onDelete: SetNull)
+  character          Character?        @relation(fields: [characterId], references: [id], onDelete: SetNull)
+  voiceActor         VoiceActor?       @relation(fields: [voiceActorId], references: [id], onDelete: SetNull)
+  musicTrack         MusicTrack?       @relation(fields: [musicTrackId], references: [id], onDelete: SetNull)
+  studio             Studio?           @relation(fields: [studioId], references: [id], onDelete: SetNull)
+  staff              Staff?            @relation(fields: [staffId], references: [id], onDelete: SetNull)
+  episode            Episode?          @relation(fields: [episodeId], references: [id], onDelete: SetNull)
+  votes              Vote[]
+  snapshots          ResultsSnapshot[]
+
+  @@index([categoryId, removedAt])
+  @@map("nominations")
+}
+
+model NominationSuggestion {
+  id           String           @id @default(uuid()) @db.Uuid
+  userId       String           @db.Uuid
+  categoryId   String           @db.Uuid
+  nomineeType  NomineeType
+  nomineeId    String
+  animeId      String?          @db.Uuid
+  characterId  String?          @db.Uuid
+  voiceActorId String?          @db.Uuid
+  musicTrackId String?          @db.Uuid
+  studioId     String?          @db.Uuid
+  staffId      String?          @db.Uuid
+  nomineeLabel String
+  explanation  String?          @db.Text
+  status       SuggestionStatus @default(PENDING)
+  reviewNote   String?
+  reviewedBy   String?          @db.Uuid
+  createdAt    DateTime         @default(now())
+  reviewedAt   DateTime?
+  user         User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category     AwardCategory    @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  anime        Anime?           @relation(fields: [animeId], references: [id], onDelete: SetNull)
+  character    Character?       @relation(fields: [characterId], references: [id], onDelete: SetNull)
+  voiceActor   VoiceActor?      @relation(fields: [voiceActorId], references: [id], onDelete: SetNull)
+  musicTrack   MusicTrack?      @relation(fields: [musicTrackId], references: [id], onDelete: SetNull)
+  studio       Studio?          @relation(fields: [studioId], references: [id], onDelete: SetNull)
+  staff        Staff?           @relation(fields: [staffId], references: [id], onDelete: SetNull)
+
+  @@unique([userId, categoryId, nomineeId])
+  @@index([status, createdAt])
+  @@map("nomination_suggestions")
+}
+
+model Vote {
+  id           String        @id @default(uuid()) @db.Uuid
+  userId       String        @db.Uuid
+  categoryId   String        @db.Uuid
+  nominationId String        @db.Uuid
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category     AwardCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  nomination   Nomination    @relation(fields: [nominationId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, categoryId])
+  @@index([categoryId, nominationId])
+  @@index([createdAt])
+  @@map("votes")
+}
+
+model VoteAuditLog {
+  id              String   @id @default(uuid()) @db.Uuid
+  voteId          String   @db.Uuid
+  categoryId      String   @db.Uuid
+  oldNominationId String?  @db.Uuid
+  newNominationId String?  @db.Uuid
+  action          String   @default("CAST")
+  changedAt       DateTime @default(now())
+  actorUserId     String   @db.Uuid
+  actor           User     @relation(fields: [actorUserId], references: [id], onDelete: Cascade)
+
+  @@index([actorUserId, changedAt])
+  @@map("vote_audit_logs")
+}
+
+model ResultsSnapshot {
+  id                 String        @id @default(uuid()) @db.Uuid
+  editionId          String        @db.Uuid
+  categoryId         String        @db.Uuid
+  nominationId       String        @db.Uuid
+  nomineeLabel       String
+  nomineeSubtitle    String?
+  imageUrl           String?
+  voteCount          Int
+  totalCategoryVotes Int
+  percentage         Float
+  rank               Int
+  isWinner           Boolean       @default(false)
+  isTie              Boolean       @default(false)
+  calculatedAt       DateTime      @default(now())
+  publishedAt        DateTime?
+  edition            AwardEdition  @relation(fields: [editionId], references: [id], onDelete: Cascade)
+  category           AwardCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  nomination         Nomination    @relation(fields: [nominationId], references: [id], onDelete: Cascade)
+
+  @@unique([editionId, categoryId, nominationId])
+  @@index([editionId, categoryId, rank])
+  @@map("results_snapshots")
+}
+
+model DataSource {
+  id             String    @id @default(uuid()) @db.Uuid
+  name           String    @unique
+  baseUrl        String
+  kind           String
+  rateLimitPerMin Int      @default(60)
+  lastSyncedAt   DateTime?
+  status         String    @default("ACTIVE")
+
+  @@map("data_sources")
+}
+
+model ImportJob {
+  id             String         @id @default(uuid()) @db.Uuid
+  source         String
+  mode           String
+  season         String?
+  format         String?
+  requestedPages Int
+  pagesScanned   Int
+  sourceTotal    Int
+  importedCount  Int
+  createdCount   Int
+  updatedCount   Int
+  conflictCount  Int            @default(0)
+  errorCount     Int            @default(0)
+  status         String         @default("COMPLETED")
+  errorLog       String?        @db.Text
+  missingReport  Json?
+  triggeredBy    String?        @db.Uuid
+  createdAt      DateTime       @default(now())
+  completedAt    DateTime?
+  records        SourceRecord[]
+
+  @@index([createdAt])
+  @@map("import_jobs")
+}
+
+model SourceRecord {
+  id             String    @id @default(uuid()) @db.Uuid
+  source         String
+  externalId     String
+  entityType     String    @default("ANIME")
+  animeId        String?   @db.Uuid
+  importJobId    String    @db.Uuid
+  rawData        Json
+  conflictFlag   Boolean   @default(false)
+  conflictReason String?
+  importedAt     DateTime  @default(now())
+  anime          Anime?    @relation(fields: [animeId], references: [id], onDelete: SetNull)
+  importJob      ImportJob @relation(fields: [importJobId], references: [id], onDelete: Cascade)
+
+  @@unique([source, externalId, importJobId])
+  @@index([source, externalId])
+  @@index([conflictFlag])
+  @@map("source_records")
+}
+
+model VisitorEvent {
+  id              String         @id @default(uuid()) @db.Uuid
+  sessionKeyHash  String
+  visitorKeyHash  String
+  userId          String?        @db.Uuid
+  path            String
+  entityType      String?
+  entityId        String?
+  referrer        String?
+  deviceCategory  DeviceCategory @default(UNKNOWN)
+  browserCategory String?
+  region          String?
+  isTestData      Boolean        @default(false)
+  createdAt       DateTime       @default(now())
+
+  @@index([createdAt])
+  @@index([path])
+  @@index([sessionKeyHash, createdAt])
+  @@index([visitorKeyHash, createdAt])
+  @@index([entityType, entityId])
+  @@map("visitor_events")
+}
+
+model AnalyticsDaily {
+  id             String   @id @default(uuid()) @db.Uuid
+  date           DateTime @unique @db.Date
+  pageViews      Int      @default(0)
+  uniqueVisitors Int      @default(0)
+  sessions       Int      @default(0)
+  registrations  Int      @default(0)
+  votesCast      Int      @default(0)
+
+  @@map("analytics_daily")
+}
+
+model AdminAuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  adminId    String   @db.Uuid
+  action     String
+  entityType String
+  entityId   String?
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([adminId])
+  @@map("admin_audit_logs")
+}
+
+model Notification {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  type      String
+  title     String
+  message   String    @db.Text
+  linkUrl   String?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt])
+  @@map("notifications")
+}
+
+model SiteSetting {
+  id        String   @id @default(uuid()) @db.Uuid
+  key       String   @unique
+  value     Json
+  updatedBy String?  @db.Uuid
+  updatedAt DateTime @updatedAt
+
+  @@map("site_settings")
+}
+
+model EmailOutbox {
+  id           String   @id @default(uuid()) @db.Uuid
+  toEmail      String
+  subject      String
+  bodyText     String   @db.Text
+  tokenPurpose String?
+  deliveryMode String   @default("DEV_LOG")
+  createdAt    DateTime @default(now())
+
+  @@index([toEmail, createdAt])
+  @@map("email_outbox")
+}
+
+model DatabaseBackup {
+  id             String    @id @default(uuid()) @db.Uuid
+  filename       String    @unique
+  backupType     String    @default("MANUAL")
+  format         String    @default("JSON_SNAPSHOT")
+  status         String    @default("COMPLETED")
+  sizeBytes      Int       @default(0)
+  checksumSha256 String?
+  tableCounts    Json?
+  schemaVersion  String?
+  errorMessage   String?   @db.Text
+  createdBy      String?   @db.Uuid
+  verifiedAt     DateTime?
+  restoredAt     DateTime?
+  createdAt      DateTime  @default(now())
+  creator        User?     @relation("BackupCreator", fields: [createdBy], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([status])
+  @@map("database_backups")
+}
+
+model LoginAttempt {
+  id         String   @id @default(uuid()) @db.Uuid
+  identifier String
+  ipAddress  String?
+  success    Boolean  @default(false)
+  reason     String?
+  createdAt  DateTime @default(now())
+
+  @@index([identifier, createdAt])
+  @@index([ipAddress, createdAt])
+  @@map("login_attempts")
+}
