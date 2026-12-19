@@ -1,0 +1,12 @@
+.git
+.env
+.env.*
+!.env.example
+!.env.production.example
+.neon
+.next
+node_modules
+otikon-app
+storage
+logs
+*.tsbuildinfo
